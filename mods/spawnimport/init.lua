@@ -1578,9 +1578,9 @@ function Job:place_one_chunk(entry)
 	vm:set_data(data)
 	vm:set_param2_data(p2data)
 	vm:write_to_map(true) -- recalculate lighting; see README.md if imports need to go faster
+	prof.tick("liquids")
 	if has_liquid then vm:update_liquids() end
 	vm:close()
-	prof.tick("liquids")
 	prof.tick("meta")
 
 	-- Wall banners: Mineclonia draws a banner as an entity whose facing

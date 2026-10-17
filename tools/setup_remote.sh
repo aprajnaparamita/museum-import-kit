@@ -23,7 +23,8 @@
 #   sudo MUSEUM_ROOT=/srv/museum ./tools/setup_remote.sh
 #
 # Env overrides: MUSEUM_ROOT, OWNER, LUANTI_VERSION, KIT_GIT, WDL_GIT,
-# MINECLONIA_GIT, SKIP_MCL_MAPS_PATCH=1 (e.g. once upstream merges the fix).
+# MINECLONIA_GIT, MINECLONIA_REF, SKIP_MCL_MAPS_PATCH=1 (e.g. once upstream
+# merges the fix).
 set -euo pipefail
 
 MUSEUM_ROOT="${MUSEUM_ROOT:-/srv/museum}"
@@ -32,6 +33,7 @@ LUANTI_VERSION="${LUANTI_VERSION:-5.17.0}"
 KIT_GIT="${KIT_GIT:-git@github.com:aprajnaparamita/museum-import-kit.git}"
 WDL_GIT="${WDL_GIT:-https://github.com/TwinkNet/2b2tmuseum-WDL.git}"
 MINECLONIA_GIT="${MINECLONIA_GIT:-https://codeberg.org/mineclonia/mineclonia.git}"
+MINECLONIA_REF="${MINECLONIA_REF:-5bdce566f}"
 LUANTI_GIT="${LUANTI_GIT:-https://github.com/luanti-org/luanti.git}"
 SKIP_MCL_MAPS_PATCH="${SKIP_MCL_MAPS_PATCH:-0}"
 
@@ -108,12 +110,24 @@ else
     echo "  applied museum engine patch (generate_decorations_with_inputs)"
 fi
 
-log "mineclonia -> $LUANTI/games/mineclonia"
+log "mineclonia $MINECLONIA_REF -> $LUANTI/games/mineclonia"
 if [ -d "$LUANTI/games/mineclonia/.git" ]; then
     echo "  already present"
 else
     as_owner git clone "$MINECLONIA_GIT" "$LUANTI/games/mineclonia"
 fi
+# Pin the exact commit. The play server must run this same commit, so fail
+# loudly when the checkout differs (HANDOVER's version-drift accident).
+if ! as_owner git -C "$LUANTI/games/mineclonia" cat-file -e "$MINECLONIA_REF^{commit}" 2>/dev/null; then
+    as_owner git -C "$LUANTI/games/mineclonia" fetch --depth 1 origin "$MINECLONIA_REF" 2>/dev/null \
+        || as_owner git -C "$LUANTI/games/mineclonia" fetch origin "$MINECLONIA_REF"
+fi
+as_owner git -C "$LUANTI/games/mineclonia" checkout --detach "$MINECLONIA_REF"
+ACTUAL_MCL="$(as_owner git -C "$LUANTI/games/mineclonia" rev-parse HEAD)"
+case "$ACTUAL_MCL" in
+    "$MINECLONIA_REF"*) : ;;
+    *) echo "ERROR: mineclonia checkout is $ACTUAL_MCL, expected $MINECLONIA_REF" >&2; exit 1 ;;
+esac
 if [ "$SKIP_MCL_MAPS_PATCH" = 1 ]; then
     echo "  SKIP_MCL_MAPS_PATCH=1 -- mcl_maps headless fix NOT applied"
 elif grep -q "no player exists to send it to" "$LUANTI/games/mineclonia/mods/ITEMS/mcl_maps/init.lua"; then

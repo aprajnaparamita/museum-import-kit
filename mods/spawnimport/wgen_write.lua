@@ -30,7 +30,7 @@
 --   ever written to captured chunks or untouched terrain (canopies may
 --   overhang between merge columns only).
 
-local function factory(wdl)
+local function factory(wdl, prof)
 local write = {}
 
 local C = 16
@@ -211,6 +211,7 @@ function write.place_chunk(job, plan, entry, _content_id_for)
 	local c_ice = cid("mcl_core:ice")
 	local c_stone = cid(default_stone(job))
 
+	prof.tick("w_read")
 	local vm = core.get_voxel_manip()
 	local emin, emax = vm:read_from_map({ x = xmin, y = ymin, z = zmin },
 		{ x = xmax, y = ymax, z = zmax })
@@ -226,6 +227,7 @@ function write.place_chunk(job, plan, entry, _content_id_for)
 	if not p2buf then p2buf = {}; job._write_p2buf = p2buf end
 	local data = vm:get_data(dbuf)
 	local p2data = vm:get_param2_data(p2buf)
+	prof.tick("w_cols")
 
 	for lz = 0, C - 1 do
 		local z = base_z + lz
@@ -410,13 +412,14 @@ function write.place_chunk(job, plan, entry, _content_id_for)
 		end
 	end
 
+	prof.tick("w_write")
 	vm:set_data(data)
 	vm:set_param2_data(p2data)
 	vm:write_to_map(true)
 	vm:close()
 	-- data/p2data are now reused job-scoped buffers; collect the small
 	-- per-chunk temporaries so 1280 chunks don't accumulate on the heap.
-	collectgarbage("collect")
+	prof.gc("collect")
 end
 
 -- ---------------------------------------------------------------------
@@ -447,6 +450,7 @@ function write.grow_chunk(job, plan, entry)
 	local xmin, xmax = base_x - MARGIN, base_x + C - 1 + MARGIN
 	local zmin, zmax = base_z - MARGIN, base_z + C - 1 + MARGIN
 
+	prof.tick("g_read")
 	local vm = core.get_voxel_manip()
 	local emin, emax = vm:read_from_map({ x = xmin, y = ymin, z = zmin },
 		{ x = xmax, y = ymax, z = zmax })
@@ -477,8 +481,10 @@ function write.grow_chunk(job, plan, entry)
 	local p2 = { x = base_x + C - 1, y = ymax, z = base_z + C - 1 }
 
 	if core.generate_decorations_with_inputs then
+		prof.tick("g_deco")
 		core.generate_decorations_with_inputs(vm, p1, p2, H, Bm)
 	elseif core.generate_decorations then
+		prof.tick("g_deco")
 		-- backend C (stock engine): fresh heights via vm scan, no biome
 		-- filter -- degraded species mix but structurally correct.
 		core.generate_decorations(vm, p1, p2, false)
@@ -487,6 +493,7 @@ function write.grow_chunk(job, plan, entry)
 	-- Restore every column that is NOT part of the merge domain: captured
 	-- chunks and untouched terrain must never change (canopies overhang
 	-- between merge columns only).
+	prof.tick("g_restore")
 	local dbuf = job._grow_dbuf
 	if not dbuf then dbuf = {}; job._grow_dbuf = dbuf end
 	local data = vm:get_data(dbuf)
@@ -504,12 +511,13 @@ function write.grow_chunk(job, plan, entry)
 			end
 		end
 	end
+	prof.tick("g_write")
 	vm:set_data(data)
 	vm:write_to_map(true)
 	vm:close()
 	-- snapshot/data are now reused job-scoped buffers; collect the small
 	-- per-chunk temporaries (H, Bm) so 1280 chunks don't accumulate.
-	collectgarbage("collect")
+	prof.gc("collect")
 end
 
 return write

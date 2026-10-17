@@ -54,7 +54,7 @@
 -- source_footprint.lua output -- terrain_cols/cols/solid_cols/biome per
 -- captured chunk) and the generated map itself.
 
-local function factory(gap_field, wgen_inputs)
+local function factory(gap_field, wgen_inputs, prof)
 local gap_fill = {}
 
 local C = 16
@@ -678,12 +678,12 @@ function gap_fill.build_plan(job, real, entries, opts)
 		local key = cx .. "_" .. cz
 		local c = scan_cache[key]
 		if c == nil then
-			c = scan_chunk_columns(job, cx, cz)
+			c = prof.call("scan", scan_chunk_columns, job, cx, cz)
 			scan_cache[key] = c
 			scans_since_gc = scans_since_gc + 1
 			if scans_since_gc >= 128 then
 				scans_since_gc = 0
-				collectgarbage("collect")
+				prof.gc("collect")
 			end
 		end
 		return c
@@ -968,10 +968,10 @@ function gap_fill.build_plan(job, real, entries, opts)
 		-- Free the previous round's now-reassigned maps (free/natural/fld/
 		-- soft/guard/hard/fixed/h) BEFORE this round's solve, so the solve's
 		-- own allocations don't stack on top of a heap still holding them.
-		collectgarbage("collect")
+		prof.gc("collect")
 		local aquatic = {}
 		for _ = 1, 3 do
-			h = gap_field.solve(free, fixed, { step = step, aquatic = aquatic,
+			h = prof.call("solve", gap_field.solve, free, fixed, { step = step, aquatic = aquatic,
 				jitter = tonumber(core.settings:get("spawnimport_gap_slope_jitter")) or 0.35,
 				sea = SEA, natural = natural })
 			-- collapse the clamp-midpoint zigzags the relaxation leaves
@@ -1024,7 +1024,7 @@ function gap_fill.build_plan(job, real, entries, opts)
 		for key, v in pairs(grow) do domain[key] = v end
 		-- Free the round's transient maps (free/natural/fld/h/soft/guard/
 		-- hard/fixed/aquatic) before the next, larger round re-solves.
-		collectgarbage("collect")
+		prof.gc("collect")
 	end
 
 	-- per-chunk apply data

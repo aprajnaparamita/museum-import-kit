@@ -282,13 +282,15 @@ local ITEM_FRAME_FACING_TO_WALLMOUNTED = {
 
 local registry = dofile(modpath .. "/registry.lua") -- inside the mod's own dir, sandboxed dofile is fine
 local gap_field = dofile(modpath .. "/gap_field.lua") -- pure merge height-field solver (gap_field_test.lua covers it)
+local prof = dofile(modpath .. "/prof.lua") -- per-base phase timers (spawnimport_profile=true)
 local wdl_climate = dofile(modpath .. "/wdl_climate.lua") -- WDL biome/temperature map (pure; PLAN-worldgen-merge.md)
 local wgen_inputs = dofile(modpath .. "/wgen_inputs.lua")(wdl_climate) -- per-column merge targets (biome/material/tint/snow)
-local wgen_write = dofile(modpath .. "/wgen_write.lua")(wdl_climate) -- column rebuild + natural vegetation regrow
-local gap_fill = dofile(modpath .. "/gap_fill.lua")(gap_field, wgen_inputs) -- merge plan + audit, see that file's own header
+local wgen_write = dofile(modpath .. "/wgen_write.lua")(wdl_climate, prof) -- column rebuild + natural vegetation regrow
+local gap_fill = dofile(modpath .. "/gap_fill.lua")(gap_field, wgen_inputs, prof) -- merge plan + audit, see that file's own header
 -- nether/End: 3-D blend instead of the overworld height-field merge
-local blend3d = dofile(modpath .. "/wgen_blend3d.lua")(wdl_climate, gap_fill.is_terrain_name)
+local blend3d = dofile(modpath .. "/wgen_blend3d.lua")(wdl_climate, gap_fill.is_terrain_name, prof)
 local gateway_link = dofile(modpath .. "/gateway_link.lua")
+prof.init()
 
 -- core.get_mod_storage() is scoped per-calling-modname, so a different mod
 -- (museumwarp) can't read this one's storage directly -- publish the
@@ -662,6 +664,7 @@ local function new_job(p)
 	end
 	self.status = "running"
 	self.started_at = os.time()
+	prof.reset()
 
 	-- Chunk-coordinate rectangle (not block coordinates) to filter the
 	-- cursor list against, set by museum_survey.py's find_primary_component
@@ -1100,6 +1103,7 @@ local function spawner_mob(raw)
 end
 
 function Job:place_one_chunk(entry)
+	prof.tick("decode_nbt")
 	local payload = anvil.read_chunk_payload(self.current_region_data, entry.offset)
 	local chunk = nbt.parse_buffer(payload)
 	-- legacy (1.12) chunks keep everything under `Level`; normalize_chunk
@@ -1235,7 +1239,7 @@ function Job:place_one_chunk(entry)
 		bx[n] = self.anchor_x + (x - self.origin_x)
 		by[n] = y + self.dest_y_offset
 		bz[n] = self.anchor_z + (z - self.origin_z)
-		local resolution = palette.resolve_detailed(name, props)
+		local resolution = prof.call("resolve", palette.resolve_detailed, name, props)
 		bn[n] = resolution.node
 		bp2[n] = resolution.param2
 		if resolution.node == "mcl_portals:portal_gateway" then
@@ -1257,6 +1261,7 @@ function Job:place_one_chunk(entry)
 		if y < src_lowest then src_lowest = y end
 		if y == 0 and name == "minecraft:bedrock" then src_bedrock0 = true end
 	end)
+	prof.tick("post_blocks")
 
 	-- Pre-1.18 depth (owner 2026-09-28, upside down pyramid: "a huge
 	-- section of void under it"): an overworld capture whose blocks start
@@ -1458,6 +1463,7 @@ function Job:place_one_chunk(entry)
 		end
 	end
 
+	prof.tick("vm_read")
 	local vm = core.get_voxel_manip()
 	local emin, emax = vm:read_from_map({ x = xmin, y = ymin, z = zmin }, { x = xmax, y = ymax, z = zmax })
 	local area = VoxelArea:new({ MinEdge = emin, MaxEdge = emax })
@@ -1481,6 +1487,7 @@ function Job:place_one_chunk(entry)
 	-- explicitly setting, including the all-air ones.
 	local data = vm:get_data()
 	local p2data = vm:get_param2_data()
+	prof.tick("vm_fill")
 	for z = zmin, zmax do
 		for y = ymin, ymax do
 			local idx = area:index(xmin, y, z)
@@ -1567,11 +1574,14 @@ function Job:place_one_chunk(entry)
 		end
 	end
 
+	prof.tick("vm_write")
 	vm:set_data(data)
 	vm:set_param2_data(p2data)
 	vm:write_to_map(true) -- recalculate lighting; see README.md if imports need to go faster
 	if has_liquid then vm:update_liquids() end
 	vm:close()
+	prof.tick("liquids")
+	prof.tick("meta")
 
 	-- Wall banners: Mineclonia draws a banner as an entity whose facing
 	-- and colour come from node meta (rotation_level, a banner item in
@@ -1738,6 +1748,7 @@ function Job:place_one_chunk(entry)
 	-- decode_chunk_item_frames header comment and Job:entities_chunk_for
 	-- above for the full story. nil if this base has no entities/
 	-- directory, or this specific chunk has no entities.
+	prof.tick("entities")
 	local entities_chunk = self:entities_chunk_for(chunk.xPos, chunk.zPos)
 
 	-- Item frames -- both post-1.14 block-entity form (checked against
@@ -2091,6 +2102,7 @@ function Job:maybe_report_progress()
 end
 
 function Job:finish()
+	local prev_last_gap = last_gap
 	-- Per-base post patches (owner-maintained, 2026-09-25: fountain
 	-- water sources that overflow in Mineclonia's fluid physics get
 	-- replaced with river water / trimmed -- "we should make that a
@@ -2190,9 +2202,9 @@ function Job:finish()
 	if self.gap_plan then
 		last_gap = { job = self, plan = self.gap_plan }
 		if self.gap_plan.blend3d then
-			blend3d.audit(self, self.gap_plan)
+			prof.call("audit", blend3d.audit, self, self.gap_plan)
 		else
-			gap_fill.audit(self, self.gap_plan)
+			prof.call("audit", gap_fill.audit, self, self.gap_plan)
 		end
 	end
 
@@ -2260,6 +2272,7 @@ function Job:finish()
 			z = self.anchor_z + (self.warp_source.z - self.origin_z),
 		} or self:best_interest_point(),
 	})
+	prof.dump(self, prev_last_gap)
 end
 
 -- Kicks off pre-generation and reports whether placing can proceed yet.
@@ -2365,7 +2378,7 @@ function Job:step()
 					-- maps (h/domain/cols/natural/aquatic). They are garbage
 					-- once the plan is built; free them before the write loop
 					-- so placement doesn't start on top of a full heap.
-					collectgarbage("collect")
+					prof.gc("collect")
 					local queued = {}
 					for _, e in ipairs(self.gap_fill_chunks) do queued[e.cx .. "_" .. e.cz] = true end
 					for _, key in ipairs(self.gap_plan.chunk_order) do

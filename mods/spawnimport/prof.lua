@@ -33,7 +33,10 @@ local PHASES = {
 }
 
 function prof.init()
-	enabled = core.settings:get_bool("spawnimport_profile", false)
+	local ok, v = pcall(function()
+		return core.settings:get_bool("spawnimport_profile", false)
+	end)
+	enabled = ok and v or false
 end
 
 -- Reset per-job accumulators. Called at the start of new_job().

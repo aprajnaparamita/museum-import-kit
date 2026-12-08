@@ -16,8 +16,8 @@ database-sqlite3.cpp). This module decompresses and decodes that stream:
       NodeMetadataList: u8 ver (0 = none, else 2), u16 count,
         count * (u16 pos16, u32 nvars, nvars * (str16 key, str32 val, u8 priv),
         inventory text ending "EndInventory")
-      NodeTimerList: u8 bytes_per_timer, u16 count, count * raw bytes
       StaticObjectList: u8 ver, u16 count, count * (u8 type, 3*i32 v3f1000, str16)
+      NodeTimerList: u8 bytes_per_timer, u16 count, count * raw bytes
 
 All integers are big-endian (Luanti writeU16/writeU32). param1 packs light:
 low nibble = artificial/night light, high nibble = daylight (mapnode.h).
@@ -37,8 +37,8 @@ import sys
 MAP_BLOCKSIZE = 16
 NODECOUNT = MAP_BLOCKSIZE ** 3
 
-ZSTD_CONTENTSIZE_UNKNOWN = 0xFFFFFFFFFFFFFFFE
-ZSTD_CONTENTSIZE_ERROR = 0xFFFFFFFFFFFFFFFF
+ZSTD_CONTENTSIZE_UNKNOWN = 0xFFFFFFFFFFFFFFFF  # zstd.h: (0ULL - 1)
+ZSTD_CONTENTSIZE_ERROR = 0xFFFFFFFFFFFFFFFE  # zstd.h: (0ULL - 2)
 
 
 class Zstd:
@@ -58,18 +58,28 @@ class Zstd:
         self.lib.ZSTD_compressBound.argtypes = [ctypes.c_size_t]
 
     def decompress(self, data):
+        """Decode one map.sqlite blob. Luanti 5.17 stores u8 version (29)
+        followed by a zstd stream (MapBlock::serialize -> compressZstd); the
+        stream is written without a content size, so decode into a growing
+        buffer. A bare zstd frame (no version byte) is accepted too."""
         if not data:
             return b""
+        if data[:1] == b"\x1d" and data[1:5] == b"\x28\xb5\x2f\xfd":
+            data = data[1:]
         n = len(data)
         src = ctypes.create_string_buffer(data, n)
         size = self.lib.ZSTD_getFrameContentSize(src, n)
-        if size in (ZSTD_CONTENTSIZE_ERROR, ZSTD_CONTENTSIZE_UNKNOWN):
-            raise ValueError("bad or empty zstd frame")
-        dst = ctypes.create_string_buffer(size)
-        r = self.lib.ZSTD_decompress(dst, size, src, n)
-        if self.lib.ZSTD_isError(r):
-            raise ValueError("zstd decompress error %d" % r)
-        return dst.raw[:r]
+        if size == ZSTD_CONTENTSIZE_ERROR:
+            raise ValueError("bad zstd frame")
+        cap = size if size != ZSTD_CONTENTSIZE_UNKNOWN else max(1 << 16, n * 16)
+        while True:
+            dst = ctypes.create_string_buffer(cap)
+            r = self.lib.ZSTD_decompress(dst, cap, src, n)
+            if not self.lib.ZSTD_isError(r):
+                return dst.raw[:r]
+            if cap >= (1 << 30):
+                raise ValueError("zstd decompress error %d" % r)
+            cap *= 4
 
     def compress(self, data, level=3):
         n = len(data)
@@ -198,10 +208,6 @@ def parse_block(data, decompress=True):
     else:
         raise ValueError("unsupported node metadata version %d" % mver)
 
-    timer_len = r.u8()
-    timer_count = r.u16()
-    r.raw(timer_len * timer_count)
-
     obj_ver = r.u8()
     obj_count = r.u16()
     objects = []
@@ -211,6 +217,12 @@ def parse_block(data, decompress=True):
         odata = r.str16()
         objects.append({"type": otype, "pos": (ox / 1000.0, oy / 1000.0, oz / 1000.0),
                         "data": odata})
+
+    # format 29 (mapblock.cpp MapBlock::serialize): static objects come
+    # BEFORE node timers
+    timer_len = r.u8()
+    timer_count = r.u16()
+    r.raw(timer_len * timer_count)
 
     return {
         "flags": flags,

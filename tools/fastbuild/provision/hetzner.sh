@@ -16,6 +16,7 @@
 #                                               [--image I] [--user-data FILE]
 #   tools/fastbuild/provision/hetzner.sh list               # boxes labelled purpose=museum-build
 #   tools/fastbuild/provision/hetzner.sh status [--name N]
+#   tools/fastbuild/provision/hetzner.sh rescale --type T [--name N]   # power off, change type (disk grows), power on
 #   tools/fastbuild/provision/hetzner.sh delete [--name N] [--yes]
 #
 # After create:  ssh -F "$STATE_DIR/<name>.ssh_config" <name>
@@ -168,6 +169,33 @@ case "$cmd" in
 
   status)
     server_json | jq -r '"\(.name)\t\(.server_type.name)\t\(.status)\t\(.public_net.ipv4.ip)\t\(.datacenter.name)\tcreated \(.created)"'
+    ;;
+
+  rescale)
+    s="$(server_json)"
+    id="$(jq -r '.id' <<<"$s")"
+    jq -e '.labels.purpose == "museum-build"' <<<"$s" >/dev/null \
+      || die "$NAME has no label $LABEL; refusing to rescale it"
+    echo "rescaling $NAME ($(jq -r '.server_type.name' <<<"$s") -> $TYPE)"
+    if [ "$(jq -r '.status' <<<"$s")" != off ]; then
+      wait_action "$(api POST "/servers/$id/actions/shutdown" | jq -r '.action.id')"
+      for _ in $(seq 1 60); do
+        [ "$(api GET "/servers/$id" | jq -r '.server.status')" = off ] && break
+        sleep 5
+      done
+      [ "$(api GET "/servers/$id" | jq -r '.server.status')" = off ] \
+        || wait_action "$(api POST "/servers/$id/actions/poweroff" | jq -r '.action.id')"
+    fi
+    if ! act="$(api POST "/servers/$id/actions/change_type" \
+        "$(jq -n --arg t "$TYPE" '{server_type: $t, upgrade_disk: true}')" | jq -r '.action.id')"; then
+      echo "hetzner.sh: change_type refused; powering $NAME back on as it was" >&2
+      wait_action "$(api POST "/servers/$id/actions/poweron" | jq -r '.action.id')"
+      exit 1
+    fi
+    wait_action "$act"
+    wait_action "$(api POST "/servers/$id/actions/poweron" | jq -r '.action.id')"
+    server_json > "$STATE_DIR/$NAME.json"
+    echo "running as $TYPE"
     ;;
 
   delete)

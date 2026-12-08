@@ -182,10 +182,20 @@ local function find_matches(query)
 	return exact, substring
 end
 
+-- /warp is for admins. The admin (the conf's `name`) gets it automatically
+-- through give_to_admin, as do museumaccess's ADMINS; anyone else needs
+-- /grant <name> warp.
+core.register_privilege("warp", {
+	description = "Can use /warp to teleport to any museum base",
+	give_to_singleplayer = true,
+	give_to_admin = true,
+})
+
 core.register_chatcommand("warp", {
 	params = "<name> | list [page]",
 	description = "Teleport to an imported 2b2t museum base by name (substring match). " ..
 		"'/warp list' shows every available warp.",
+	privs = { warp = true },
 	func = function(player_name, param)
 		param = param:match("^%s*(.-)%s*$") or ""
 

@@ -76,14 +76,17 @@ def log(msg):
 # Per-run engine timeout (2026-09-27: the survey pass outgrew the old
 # 600s default as the worlds got heavier -- it was still actively
 # scanning when cut off, not hung). Override with GALLERY_RUN_TIMEOUT.
-def run_luanti(world, logfile, timeout=None):
+def run_luanti(world, logfile, timeout=None, conf=None):
     if timeout is None:
         timeout = int(os.environ.get("GALLERY_RUN_TIMEOUT", "1800"))
     logpath = os.path.join(SCRATCH, logfile)
     if os.path.exists(logpath):
         os.remove(logpath)
+    # a client build needs --server; a server-only build (luantiserver)
+    # rejects it ("Unknown command-line parameter") and exits at once
+    server_flag = [] if os.path.basename(LUANTI_BIN).endswith("server") else ["--server"]
     proc = subprocess.Popen(
-        [LUANTI_BIN, "--server", "--config", LUANTI_CONF, "--world", world,
+        [LUANTI_BIN] + server_flag + ["--config", conf or LUANTI_CONF, "--world", world,
          "--gameid", "mineclonia", "--logfile", logpath],
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     start = time.time()
@@ -92,6 +95,8 @@ def run_luanti(world, logfile, timeout=None):
             proc.kill()
             raise RuntimeError(f"luanti run timed out after {timeout}s ({logfile})")
         time.sleep(1)
+    if proc.returncode != 0:
+        raise RuntimeError(f"luanti run exited {proc.returncode} ({logfile})")
     if os.path.exists(logpath):
         with open(logpath, errors="replace") as f:
             text = f.read()
@@ -129,6 +134,33 @@ def remove_worldmod(world, name):
 SURVEY_LUA = r"""
 local bases = %s
 local out = io.open("%s", "w")
+-- Each base is scanned in TILE x TILE node columns: emerge one tile, scan
+-- it, move on. A whole-footprint emerge keeps every block of the base
+-- loaded at once (Space Valkyria III (End): ~8.7M mapblocks, far beyond
+-- RAM); the survey conf's short unload timeout frees finished tiles.
+local TILE = 256
+local function scan_tile(b, x0, x1, z0, z1, positions, lines)
+    local xspan, zspan = x1 - x0 + 1, z1 - z0 + 1
+    local y_tile = math.max(1, math.floor(140000000 / math.max(1, xspan * zspan)))
+    local y = b.y_min
+    while y <= b.y_max do
+        local y1 = math.min(b.y_max, y + y_tile - 1)
+        local found = core.find_nodes_in_area(
+            {x=x0,y=y,z=z0}, {x=x1,y=y1,z=z1}, {"group:itemframe"}, false) or {}
+        for _, p in ipairs(found) do
+            positions[#positions+1] = p
+            local node = core.get_node(p)
+            local inv = core.get_meta(p):get_inventory()
+            local stack = inv:get_stack("main", 1)
+            local has_item = not stack:is_empty()
+            local item = has_item and stack:get_name() or ""
+            local mid = has_item and stack:get_meta():get_string("mcl_maps:id") or ""
+            lines[#lines+1] = string.format("(%%d,%%d,%%d) param2=%%d has_item=%%s item=%%s mcl_maps_id=%%s node=%%s\n",
+                p.x, p.y, p.z, node.param2, tostring(has_item), item, mid, node.name)
+        end
+        y = y1 + 1
+    end
+end
 local function process(i)
     if i > #bases then
         out:close()
@@ -136,36 +168,33 @@ local function process(i)
         return
     end
     local b = bases[i]
-    core.emerge_area({x=b.x_min,y=b.y_min,z=b.z_min}, {x=b.x_max,y=b.y_max,z=b.z_max}, function(_,_,calls_remaining)
-        if calls_remaining > 0 then return end
-        core.after(2, function()
-            local xspan = b.x_max - b.x_min + 1
-            local zspan = b.z_max - b.z_min + 1
-            local y_tile = math.max(1, math.floor(140000000 / math.max(1, xspan * zspan)))
-            local positions = {}
-            local y = b.y_min
-            while y <= b.y_max do
-                local y1 = math.min(b.y_max, y + y_tile - 1)
-                local found = core.find_nodes_in_area(
-                    {x=b.x_min,y=y,z=b.z_min}, {x=b.x_max,y=y1,z=b.z_max},
-                    {"group:itemframe"}, false) or {}
-                for _, p in ipairs(found) do positions[#positions+1] = p end
-                y = y1 + 1
-            end
+    local tiles = {}
+    for x0 = b.x_min, b.x_max, TILE do
+        for z0 = b.z_min, b.z_max, TILE do
+            tiles[#tiles+1] = {x0, math.min(b.x_max, x0 + TILE - 1), z0, math.min(b.z_max, z0 + TILE - 1)}
+        end
+    end
+    local positions, lines = {}, {}
+    local function next_tile(t)
+        if t > #tiles then
             out:write(string.format("### %%s %%d\n", b.name, #positions))
-            for _, p in ipairs(positions) do
-                local node = core.get_node(p)
-                local inv = core.get_meta(p):get_inventory()
-                local stack = inv:get_stack("main", 1)
-                local has_item = not stack:is_empty()
-                local item = has_item and stack:get_name() or ""
-                local mid = has_item and stack:get_meta():get_string("mcl_maps:id") or ""
-                out:write(string.format("(%%d,%%d,%%d) param2=%%d has_item=%%s item=%%s mcl_maps_id=%%s node=%%s\n",
-                    p.x, p.y, p.z, node.param2, tostring(has_item), item, mid, node.name))
-            end
-            process(i + 1)
+            for _, l in ipairs(lines) do out:write(l) end
+            -- flush per base: a long survey shows its progress in
+            -- survey.txt, and a timeout no longer hides how far it got
+            out:flush()
+            core.after(0, function() process(i + 1) end)
+            return
+        end
+        local tl = tiles[t]
+        core.emerge_area({x=tl[1],y=b.y_min,z=tl[3]}, {x=tl[2],y=b.y_max,z=tl[4]}, function(_,_,calls_remaining)
+            if calls_remaining > 0 then return end
+            core.after(0, function()
+                scan_tile(b, tl[1], tl[2], tl[3], tl[4], positions, lines)
+                next_tile(t + 1)
+            end)
         end)
-    end)
+    end
+    next_tile(1)
 end
 core.register_on_mods_loaded(function()
     core.after(1, function() process(1) end)
@@ -182,8 +211,16 @@ def do_survey(world, bases):
     out_path = os.path.join(SCRATCH, "survey.txt")
     lua_src = SURVEY_LUA % (bases_lua, out_path)
     install_worldmod(world, "zzz_auto_survey", lua_src)
+    # the survey reads each tile right after emerging it, so finished tiles
+    # may unload quickly (the placement pass keeps the long timeout)
+    survey_conf = os.path.join(SCRATCH, "survey.conf")
+    with open(LUANTI_CONF) as f:
+        conf = [l for l in f if not l.startswith("server_unload_unused_data_timeout")]
+    with open(survey_conf, "w") as f:
+        f.writelines(conf)
+        f.write("\nserver_unload_unused_data_timeout = 60\n")
     log(f"running survey pass for {len(bases)} base(s)...")
-    run_luanti(world, "survey.log")
+    run_luanti(world, "survey.log", conf=survey_conf)
     remove_worldmod(world, "zzz_auto_survey")
     with open(out_path) as f:
         text = f.read()
@@ -749,11 +786,19 @@ def do_place(world, frame_manifest, ceiling_fixes, bases):
     if not frame_manifest and not ceiling_fixes:
         log("nothing to place, skipping placement pass")
         return
+    # Emerge only the mapblocks that hold a frame this pass touches, not
+    # every base's whole footprint (that is most of a full build's world,
+    # and everything stays loaded under the long unload timeout).
+    blocks = set()
+    for e in frame_manifest:
+        blocks.add((e['x'] >> 4, e['y'] >> 4, e['z'] >> 4))
+    for fix in ceiling_fixes:
+        for q in fix['positions']:
+            blocks.add((q['x'] >> 4, q['y'] >> 4, q['z'] >> 4))
     bboxes_lua = "{" + ",".join(
-        f'{{x_min={b["bbox"]["x_min"]},x_max={b["bbox"]["x_max"]},'
-        f'y_min={b["bbox"].get("y_min",-192)},y_max={b["bbox"].get("y_max",255)},'
-        f'z_min={b["bbox"]["z_min"]},z_max={b["bbox"]["z_max"]}}}'
-        for b in bases) + "}"
+        f'{{x_min={bx*16},x_max={bx*16+15},y_min={by*16},y_max={by*16+15},z_min={bz*16},z_max={bz*16+15}}}'
+        for bx, by, bz in sorted(blocks)) + "}"
+    log(f"placement touches {len(blocks)} mapblock(s)")
 
     result_path = os.path.join(SCRATCH, "place_result.txt")
     lua_src = PLACE_LUA % (result_path, bboxes_lua)

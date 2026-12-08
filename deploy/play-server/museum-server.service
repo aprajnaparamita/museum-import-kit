@@ -1,0 +1,17 @@
+[Unit]
+Description=2b2t museum Luanti server (private)
+After=network-online.target
+
+[Service]
+User=dara
+WorkingDirectory=/srv/museum/luanti
+ExecStart=/srv/museum/luanti/bin/luantiserver --config /srv/museum/museum-server.conf --world /srv/museum/luanti/worlds/museum-full --gameid mineclonia --logfile /srv/museum/museum-server.log
+Restart=on-failure
+RestartSec=10
+# This box also runs a test process that must not be disturbed.
+Nice=5
+MemoryHigh=3500M
+MemoryMax=4500M
+
+[Install]
+WantedBy=multi-user.target

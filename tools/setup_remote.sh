@@ -25,11 +25,6 @@
 # Env overrides: MUSEUM_ROOT, OWNER, LUANTI_VERSION, KIT_GIT, WDL_GIT,
 # MINECLONIA_GIT, MINECLONIA_REF, SKIP_MCL_MAPS_PATCH=1 (e.g. once upstream
 # merges the fix).
-#
-# Version pinning (PLAN-fast-build 0.2): Luanti is pinned by tag
-# (LUANTI_VERSION); Mineclonia is pinned by MINECLONIA_REF (commit 5bdce566f,
-# tag or full hash also work). The script FAILS when the checkout does not
-# resolve to the pin -- silently building Mineclonia HEAD breaks blocks.
 set -euo pipefail
 
 MUSEUM_ROOT="${MUSEUM_ROOT:-/srv/museum}"
@@ -115,25 +110,24 @@ else
     echo "  applied museum engine patch (generate_decorations_with_inputs)"
 fi
 
-log "mineclonia -> $LUANTI/games/mineclonia (pin $MINECLONIA_REF)"
+log "mineclonia $MINECLONIA_REF -> $LUANTI/games/mineclonia"
 if [ -d "$LUANTI/games/mineclonia/.git" ]; then
     echo "  already present"
 else
     as_owner git clone "$MINECLONIA_GIT" "$LUANTI/games/mineclonia"
 fi
-# Pin: the checkout must resolve to MINECLONIA_REF. Switch it if we can;
-# fail loudly if we cannot (e.g. the mcl_maps patch makes the tree dirty).
-WANT="$(git -C "$LUANTI/games/mineclonia" rev-parse -q --verify "$MINECLONIA_REF^{commit}")" || {
-    echo "ERROR: MINECLONIA_REF=$MINECLONIA_REF does not resolve to a commit"; exit 1; }
-GOT="$(git -C "$LUANTI/games/mineclonia" rev-parse HEAD)"
-if [ "$WANT" != "$GOT" ]; then
-    echo "  HEAD is $GOT, switching to pinned $WANT"
-    as_owner git -C "$LUANTI/games/mineclonia" checkout -q "$MINECLONIA_REF" || {
-        echo "ERROR: mineclonia checkout differs from MINECLONIA_REF=$MINECLONIA_REF"
-        echo "       ($GOT) and cannot be switched -- dirty tree? Reset it and re-run."
-        exit 1; }
+# Pin the exact commit. The play server must run this same commit, so fail
+# loudly when the checkout differs (HANDOVER's version-drift accident).
+if ! as_owner git -C "$LUANTI/games/mineclonia" cat-file -e "$MINECLONIA_REF^{commit}" 2>/dev/null; then
+    as_owner git -C "$LUANTI/games/mineclonia" fetch --depth 1 origin "$MINECLONIA_REF" 2>/dev/null \
+        || as_owner git -C "$LUANTI/games/mineclonia" fetch origin "$MINECLONIA_REF"
 fi
-echo "  pinned ok: $(git -C "$LUANTI/games/mineclonia" rev-parse --short HEAD)"
+as_owner git -C "$LUANTI/games/mineclonia" checkout --detach "$MINECLONIA_REF"
+ACTUAL_MCL="$(as_owner git -C "$LUANTI/games/mineclonia" rev-parse HEAD)"
+case "$ACTUAL_MCL" in
+    "$MINECLONIA_REF"*) : ;;
+    *) echo "ERROR: mineclonia checkout is $ACTUAL_MCL, expected $MINECLONIA_REF" >&2; exit 1 ;;
+esac
 if [ "$SKIP_MCL_MAPS_PATCH" = 1 ]; then
     echo "  SKIP_MCL_MAPS_PATCH=1 -- mcl_maps headless fix NOT applied"
 elif grep -q "no player exists to send it to" "$LUANTI/games/mineclonia/mods/ITEMS/mcl_maps/init.lua"; then

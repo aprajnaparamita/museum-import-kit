@@ -1,210 +1,160 @@
--- prof.lua -- per-phase profiling counters (PLAN-fast-build.md, Phase 0.3).
+-- prof.lua -- per-phase timing for one imported base.
 --
--- Enabled with `spawnimport_profile = true`. Every finished base then logs:
+-- Enabled by `spawnimport_profile = true` in the conf. When off, every
+-- function here is a no-op (the only cost is the enabled check inside
+-- prof.tick, one boolean test per phase boundary).
+--
+-- Phases are timed cumulatively: prof.tick("next") closes the current
+-- phase and opens the next one. The heap is sampled at every boundary, so
+-- heap_peak_mb is the high-water mark of collectgarbage("count").
 --
 --   [prof] <base>: decode_nbt= resolve= post_blocks= vm_read= vm_fill=
 --     vm_write= liquids= meta= entities= scan= solve= w_read= w_cols=
 --     w_write= g_read= g_deco= g_restore= g_write= audit= gc=
 --     heap_peak_mb= rss_peak_mb=
 --
--- (seconds per phase; phases beyond the fixed set -- e.g. blend_plan,
--- blend_write for the nether/End 3-D blend -- are appended sorted.)
--- plus:
---
---   [prof-heap] <base>: <phase>=<MB at that phase's boundary> ...
---   [prof-census] <base>: <root>: tables= strs= str_mb= | ...
---
--- `gc=` is the time spent inside every collectgarbage call, so the
--- per-chunk full collections (A10's target) can be judged. The census
--- (after a full collection, at each base boundary) is meant to name the
--- ~3 GB block that PLAN-fast-build 2.5 could not attribute.
---
--- Design notes:
--- * Disabled (the default) the counters are no-ops that return constants,
---   so hot loops stay JIT-friendly and nothing measures itself.
--- * Enabled, `now()`/`since()` use core.get_us_time(); rss is sampled only
---   at GC points and dumps (reading /proc is not free).
--- * The census attributes a shared sub-table to the FIRST root that reaches
---   it (pass roots in suspect order: plan, job, last_gap, registry, ...).
+-- Times are milliseconds. gc= is the time spent inside every
+-- collectgarbage() call made through prof.gc(). rss_peak_mb is VmHWM
+-- from /proc/self/status (nil on non-Linux).
 
 local prof = {}
 
--- raw global, before any wrapping; also used when disabled
-local raw_gc = collectgarbage
-
 local enabled = false
-do
-	local ok, v = pcall(function() return core.settings:get("spawnimport_profile") end)
-	enabled = ok and v == "true"
-end
+local active = nil
+local t0 = 0
+local acc = {}
+local gc_us = 0
+local heap_peak = 0
 
-if not enabled then
-	function prof.on() return false end
-	function prof.now() return 0 end
-	function prof.since() return 0 end
-	function prof.add() end
-	function prof.get() return 0 end
-	function prof.gc(...) return raw_gc(...) end
-	function prof.begin_job() end
-	function prof.dump() end
-	function prof.census() return "" end
-	return prof
-end
+local PHASES = {
+	"decode_nbt", "resolve", "post_blocks", "vm_read", "vm_fill", "vm_write",
+	"liquids", "meta", "entities", "scan", "solve", "w_read", "w_cols",
+	"w_write", "g_read", "g_deco", "g_restore", "g_write", "audit",
+}
 
--- ------------------------------------------------------------------ live
-
-local acc = {}       -- phase -> microseconds
-local heap_at = {}   -- phase -> MB when the phase last recorded
-local peak_heap_mb = 0
-local rss_peak_mb = 0
-local job_name = "-"
-
-local GC_PHASE = "gc"
-
-local function now_us()
-	if core.get_us_time then return core.get_us_time() end
-	return math.floor(os.clock() * 1e6)
-end
-
-local function heap_mb()
-	-- "count" does NOT traverse the heap; it is cheap enough per add
-	return raw_gc("count") / 1024
-end
-
-local function rss_mb()
-	-- Linux only (build boxes / VPS); 0 on macOS and in a sandbox without io
-	local ok, r = pcall(function()
-		local f = io.open("/proc/self/status", "r")
-		if not f then return 0 end
-		local body = f:read("*a") or ""
-		f:close()
-		local kb = tonumber(body:match("VmRSS:%s*(%d+)"))
-		return kb and kb / 1024 or 0
+function prof.init()
+	local ok, v = pcall(function()
+		return core.settings:get_bool("spawnimport_profile", false)
 	end)
-	return (ok and type(r) == "number") and r or 0
+	enabled = ok and v or false
 end
 
-local function note_peaks()
-	local h = heap_mb()
-	if h > peak_heap_mb then peak_heap_mb = h end
-	local r = rss_mb()
-	if r > rss_peak_mb then rss_peak_mb = r end
+-- Reset per-job accumulators. Called at the start of new_job().
+function prof.reset()
+	active = nil
+	t0 = 0
+	acc = {}
+	gc_us = 0
+	heap_peak = 0
 end
 
-function prof.on() return true end
-
-function prof.now() return now_us() end
-
-function prof.since(t) return now_us() - t end
-
-function prof.add(phase, us)
-	acc[phase] = (acc[phase] or 0) + us
-	local h = heap_mb()
-	heap_at[phase] = h
-	if h > peak_heap_mb then peak_heap_mb = h end
+-- Open the named phase, closing the previous one. phase == nil closes the
+-- current phase without opening another (use prof.stop()).
+function prof.tick(phase)
+	if not enabled then return end
+	local now = core.get_us_time()
+	if active then
+		acc[active] = (acc[active] or 0) + (now - t0)
+	end
+	active = phase
+	t0 = now
+	local h = collectgarbage("count")
+	if h > heap_peak then heap_peak = h end
 end
 
-function prof.get(phase) return acc[phase] or 0 end
+function prof.stop()
+	prof.tick(nil)
+end
 
-function prof.gc(...)
-	local t = now_us()
-	local r = raw_gc(...)
-	acc[GC_PHASE] = (acc[GC_PHASE] or 0) + (now_us() - t)
-	note_peaks()
+-- Time one call into its own phase while the surrounding phase is paused
+-- (e.g. palette.resolve_detailed inside the decode loop). Returns fn's
+-- results unchanged.
+function prof.call(phase, fn, ...)
+	if not enabled then return fn(...) end
+	local now = core.get_us_time()
+	if active then acc[active] = (acc[active] or 0) + (now - t0) end
+	local s = core.get_us_time()
+	local results = { fn(...) }
+	local n = #results
+	local e = core.get_us_time()
+	acc[phase] = (acc[phase] or 0) + (e - s)
+	t0 = core.get_us_time()
+	local h = collectgarbage("count")
+	if h > heap_peak then heap_peak = h end
+	return unpack(results, 1, n)
+end
+
+-- Drop-in replacement for collectgarbage at the hot call sites, so gc=
+-- measures exactly the cost of full collections (PLAN-fast-build.md 0.3).
+function prof.gc(mode)
+	if not enabled then return collectgarbage(mode) end
+	local t = core.get_us_time()
+	local r = collectgarbage(mode)
+	gc_us = gc_us + (core.get_us_time() - t)
+	local h = collectgarbage("count")
+	if h > heap_peak then heap_peak = h end
 	return r
 end
 
-function prof.begin_job(name)
-	acc, heap_at = {}, {}
-	peak_heap_mb, rss_peak_mb = 0, 0
-	job_name = name or "-"
+-- Approximate reachable size: count tables and string bytes reachable
+-- from the given roots. Weak-keyed `seen` so the traversal itself adds
+-- almost nothing to the heap. Used once per base boundary (0.3's census)
+-- to name the ~3 GB block of PLAN-fast-build.md §2.5.
+local function census_of(...)
+	local seen = setmetatable({}, { __mode = "k" })
+	local tables, bytes = 0, 0
+	local function walk(v)
+		if type(v) ~= "table" then return end
+		if seen[v] then return end
+		seen[v] = true
+		tables = tables + 1
+		bytes = bytes + 56 -- per-table overhead, order of magnitude
+		for k, val in pairs(v) do
+			if type(k) == "string" then bytes = bytes + #k + 20 end
+			walk(val)
+		end
+	end
+	for _, v in ipairs({ ... }) do walk(v) end
+	return tables, bytes
 end
 
--- Fixed order = the [prof] line in PLAN-fast-build 0.3; anything else in
--- acc is appended sorted so runs can be diffed mechanically.
-local FIXED = {
-	"decode_nbt", "resolve", "post_blocks", "vm_read", "vm_fill",
-	"vm_write", "liquids", "meta", "entities",
-	"scan", "solve",
-	"w_read", "w_cols", "w_write",
-	"g_read", "g_deco", "g_restore", "g_write",
-	"audit", GC_PHASE,
-}
-
-local function ordered_phases()
-	local out, seen = {}, {}
-	for _, ph in ipairs(FIXED) do
-		seen[ph] = true
-		out[#out + 1] = ph
+local function rss_peak_kb()
+	local f = io.open("/proc/self/status", "r")
+	if not f then return nil end
+	local v
+	for line in f:lines() do
+		if line:sub(1, 6) == "VmHWM:" then
+			v = tonumber(line:match("%d+"))
+			break
+		end
 	end
-	local extras = {}
-	for ph in pairs(acc) do
-		if not seen[ph] then extras[#extras + 1] = ph end
-	end
-	table.sort(extras)
-	for _, ph in ipairs(extras) do out[#out + 1] = ph end
-	return out, extras
+	f:close()
+	return v
 end
 
-function prof.dump(name)
-	local label = name or job_name
-	local phases = ordered_phases()
+function prof.dump(job, prev_gap)
+	if not enabled then return end
+	prof.stop()
 	local parts = {}
-	for _, ph in ipairs(phases) do
-		parts[#parts + 1] = string.format("%s=%.2f", ph, (acc[ph] or 0) / 1e6)
+	local function ms(v) return string.format("%.1f", (v or 0) / 1000) end
+	for _, p in ipairs(PHASES) do
+		parts[#parts + 1] = p .. "=" .. ms(acc[p])
 	end
-	note_peaks()
-	parts[#parts + 1] = string.format("heap_peak_mb=%.1f", peak_heap_mb)
-	parts[#parts + 1] = string.format("rss_peak_mb=%.1f", rss_peak_mb)
-	core.log("action", "[prof] " .. tostring(label) .. ": " .. table.concat(parts, " "))
+	parts[#parts + 1] = "gc=" .. ms(gc_us)
+	parts[#parts + 1] = string.format("heap_peak_mb=%.1f", heap_peak / 1024)
+	local rss = rss_peak_kb()
+	parts[#parts + 1] = "rss_peak_mb=" .. (rss and string.format("%.1f", rss / 1024) or "?")
+	core.log("action", "[prof] " .. tostring(job.name) .. ": " .. table.concat(parts, " "))
 
-	-- heap at each phase boundary (the server agent's "lua heap" lines)
-	local hp = {}
-	for _, ph in ipairs(phases) do
-		if heap_at[ph] then
-			hp[#hp + 1] = string.format("%s=%.0f", ph, heap_at[ph])
-		end
-	end
-	if #hp > 0 then
-		core.log("action", "[prof-heap] " .. tostring(label) .. ": " .. table.concat(hp, " "))
-	end
-end
-
--- roots: array of { name = <string>, t = <table or nil> }. Shared sub-tables
--- are counted for the first root that reaches them.
-function prof.census(roots)
-	local seen = {}
-	local out = {}
-	for _, r in ipairs(roots) do
-		local tables, strs, bytes = 0, 0, 0
-		local t = r.t
-		if type(t) == "table" and not seen[t] then
-			seen[t] = true
-			local stack = { t }
-			while #stack > 0 do
-				local v = stack[#stack]
-				stack[#stack] = nil
-				tables = tables + 1
-				for k, val in pairs(v) do
-					if type(k) == "string" then
-						strs, bytes = strs + 1, bytes + #k
-					elseif type(k) == "table" and not seen[k] then
-						seen[k] = true
-						stack[#stack + 1] = k
-					end
-					if type(val) == "string" then
-						strs, bytes = strs + 1, bytes + #val
-					elseif type(val) == "table" and not seen[val] then
-						seen[val] = true
-						stack[#stack + 1] = val
-					end
-				end
-			end
-		end
-		out[#out + 1] = string.format("%s: tables=%d strs=%d str_mb=%.1f",
-			r.name, tables, strs, bytes / 1048576)
-	end
-	return table.concat(out, " | ")
+	-- Heap census at the base boundary, after the line above. Names the
+	-- big reachable roots: the finished job (with its reused VM buffers),
+	-- the gap plan, and last_gap (the previous base's job+plan).
+	local jt, jb = census_of(job)
+	local pt, pb = census_of(job.gap_plan)
+	local lt, lb = census_of(prev_gap)
+	core.log("action", string.format(
+		"[prof] %s: census job=%d tbls/%.1f MB, plan=%d tbls/%.1f MB, last_gap=%d tbls/%.1f MB",
+		tostring(job.name), jt, jb / 1048576, pt, pb / 1048576, lt, lb / 1048576))
 end
 
 return prof

@@ -7,8 +7,8 @@ Not posted yet: the server is still closed (`museumaccess_open = false`,
 
 ## The 2b2t Museum is opening soon
 
-**208 of 2b2t's most famous bases, together in one world you can fly
-through.**
+**208 of 2b2t's most famous bases, together in one survival world you can
+walk to.**
 
 2b2t is the oldest anarchy server in Minecraft. For more than a decade its
 players have built cities, castles, farms and hidden bases thousands of
@@ -27,7 +27,8 @@ their streets again.
   blended at the edges, instead of floating in a void.
 - **Map art in the frames.** The maps captured with each base are back on
   display.
-- **Creative mode, no damage.** Fly anywhere and take your time.
+- **Vanilla survival.** No flying and no teleports: getting there is part
+  of the visit.
 
 **How it works**
 
@@ -57,15 +58,15 @@ mapart list and the 2b2t MapartIndex. The import tools are open source
 > **The 2b2t Museum is opening soon.** 208 famous 2b2t bases from 2012 to
 > 2025 (Asgard, King's Landing, Cloudsdale, Fort Alcazar, Endhaven and
 > many more), imported from real world downloads into one Luanti world.
-> Creative mode, no damage: fly in and find them. Join `<server address>`
+> Vanilla survival: find them on foot. Join `<server address>`
 > (port 30000) with a free Luanti client from luanti.org. Opening `<date>`.
 
 ### Server list (already in museum-server.conf)
 
 - `server_name`: 2b2t Museum
 - `server_description`: 208 famous 2b2t bases from 2012 to 2025, imported
-  from real world downloads into one Mineclonia world. Creative, no damage:
-  fly in and explore 2b2t history.
+  from real world downloads into one Mineclonia world. Vanilla survival:
+  find them on foot and explore 2b2t history.
 - `motd`: Welcome to the 2b2t Museum! Every base here is a real 2b2t
-  build, imported from a world download. Fly around, take a look, and
-  leave the builds as you found them.
+  build, imported from a world download. This is survival: find them on
+  foot, and leave the builds as you found them.

@@ -4,9 +4,9 @@
 -- `museumaccess_open = true` in the server conf and restart to let
 -- everyone in.
 --
--- ADMINS hold every admin privilege (server, privs, ban, kick, warp, ...),
--- re-granted on each join. The conf's `name` setting already makes one
--- player the engine's admin; this keeps it true for every name here and
+-- ADMINS hold every privilege (server, privs, ban, kick, warp, fly, noclip,
+-- ...), re-granted on each join. The conf's `name` setting already makes
+-- one player the engine's admin; this keeps it true for every name here and
 -- stores the grant, so it doesn't hang on that one setting.
 --
 -- On first start it creates the admins' accounts from
@@ -28,10 +28,10 @@ core.register_on_joinplayer(function(player)
 	end
 	local privs = core.get_player_privs(name)
 	local changed = false
-	-- give_to_admin is filled in for every privilege at registration
-	-- (builtin/game/privileges.lua); a mod's opt-out stays respected.
-	for priv, def in pairs(core.registered_privileges) do
-		if def.give_to_admin and not privs[priv] then
+	-- Every privilege, not just give_to_admin ones: builtin leaves fly,
+	-- noclip and fast out of give_to_admin, and admins need those.
+	for priv in pairs(core.registered_privileges) do
+		if not privs[priv] then
 			privs[priv] = true
 			changed = true
 		end

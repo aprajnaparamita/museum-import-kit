@@ -253,6 +253,12 @@ core.register_chatcommand("warp", {
 
 -- Spawn platform.
 --
+-- 2026-12-08: no longer where players spawn. The world now has real v7
+-- terrain and the play server's conf sets static_spawnpoint on the ground
+-- near the origin, so survival players don't start on a platform 135
+-- blocks up. The platform itself is left in place (this is a no-op once
+-- it exists).
+--
 -- This world has mapgen switched off entirely (map_meta.txt:
 -- mg_name = singlenode, mapgen_limit = 0). That is not a cosmetic choice:
 -- a VoxelManip write never marks its blocks generated (src/map.cpp's
@@ -303,27 +309,7 @@ core.register_on_mods_loaded(function()
 	end)
 end)
 
--- This world is for freely exploring imported builds -- flying/noclip
--- should always be available, not conditional on whatever normally grants
--- them (builtin/game/auth.lua auto-grants singleplayer full privileges on
--- a brand new auth record, but that path apparently didn't fire for this
--- world -- possibly because it was set up by hand rather than through the
--- "new world" menu flow, unlike Spawnmasons Preview, which has the full
--- set. Fixed once already via a direct auth.sqlite edit; granting it here
--- too so it can never silently regress again for this or any future
--- player in this world).
-local MUSEUM_PRIVS = { noclip = true, fly = true, fast = true, teleport = true, give = true, settime = true }
-core.register_on_joinplayer(function(player)
-	local name = player:get_player_name()
-	local privs = core.get_player_privs(name)
-	local changed = false
-	for priv, want in pairs(MUSEUM_PRIVS) do
-		if want and not privs[priv] then
-			privs[priv] = true
-			changed = true
-		end
-	end
-	if changed then
-		core.set_player_privs(name, privs)
-	end
-end)
+-- Players get vanilla survival privileges only (the conf's default_privs:
+-- interact, shout). This mod used to grant noclip, fly, fast, teleport,
+-- give and settime to everyone on join; admins get those through
+-- museumaccess instead (owner 2026-12-08).

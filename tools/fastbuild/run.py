@@ -161,7 +161,7 @@ class Build:
             os.symlink(self.p("mods", m), os.path.join(wd, "worldmods", m))
         for f in ("world.mt", "map_meta.txt"):
             shutil.copy(self.p("master", f), os.path.join(wd, f))
-        shutil.copy(os.path.join(self.cfg["kit"], "manifest", "base_patches.json"),
+        shutil.copy(os.path.join(self.cfg["kit"], "catalog", "base_patches.json"),
                     os.path.join(wd, "base_patches.json"))
         gw = self.p("master", "museum_gateways.json")
         if job["dimension"] == "end" and os.path.exists(gw):
@@ -824,7 +824,7 @@ def cmd_serial(b, out, only=None):
         os.symlink(b.p("mods", m), os.path.join(wd, "worldmods", m))
     for f in ("world.mt", "map_meta.txt"):
         shutil.copy(b.p("master", f), os.path.join(wd, f))
-    shutil.copy(os.path.join(b.cfg["kit"], "manifest", "base_patches.json"), os.path.join(wd, "base_patches.json"))
+    shutil.copy(os.path.join(b.cfg["kit"], "catalog", "base_patches.json"), os.path.join(wd, "base_patches.json"))
     entries = []
     for jid in b.order:
         if only and jid not in only:

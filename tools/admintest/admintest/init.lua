@@ -163,6 +163,11 @@ core.after(2, function()
 	ok(dara:get_meta():get_string("gamemode") == "survival", "gamemode restored to survival")
 	ok(not museumadmin.is_spectating(dara), "not spectating")
 
+	-- /seed is admin-only
+	local seedcmd = core.registered_chatcommands["seed"]
+	ok(seedcmd ~= nil and seedcmd.privs and seedcmd.privs.server == true, "/seed needs the server privilege")
+	ok(not core.check_player_privs("visitor", seedcmd and seedcmd.privs or { server = true }), "visitor cannot run /seed")
+
 	core.log("action", "[admintest] DONE fails=" .. fails)
 	core.request_shutdown("admintest done")
 end)

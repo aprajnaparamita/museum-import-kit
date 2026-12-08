@@ -16,7 +16,9 @@
 -- a relative dofile chain, same as biomedemo.lua).
 
 local LEVELGEN_DIR = os.getenv("HOME") .. "/dev/mineclonia/mods/MAPGEN/mcl_levelgen"
-local SEED_STRING = "<secret seed>" -- 2026-09-19 round 21
+-- This run's secret seed, from the environment: never commit it.
+local SEED_STRING = os.getenv("MUSEUM_SEED") or error("set MUSEUM_SEED to this run's seed")
+-- 2026-09-19 round 21
 -- correction history: round 16 used 14103668439108119596 (stale HUD
 -- value). Round 17 corrected to 15542141214036103012, confirmed live via
 -- core.get_mapgen_setting("seed") at the time -- but that was ITSELF

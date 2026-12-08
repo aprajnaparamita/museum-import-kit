@@ -26,7 +26,8 @@
 --   luajit find_placement.lua "Tactical Nuke 2023-09" /tmp/tactical_nuke_footprint.json
 
 local LEVELGEN_DIR = os.getenv("HOME") .. "/dev/mineclonia/mods/MAPGEN/mcl_levelgen"
-local SEED_STRING = "<secret seed>"
+-- This run's secret seed, from the environment: never commit it.
+local SEED_STRING = os.getenv("MUSEUM_SEED") or error("set MUSEUM_SEED to this run's seed")
 
 local function script_dir()
 	local source = debug.getinfo(1, "S").source

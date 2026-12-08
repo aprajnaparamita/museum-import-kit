@@ -63,7 +63,7 @@ log "template world"
 if [ -f "$TEMPLATE/map_meta.txt" ]; then
   echo "  already present"
 else
-  sudo -u "$OWNER" env MUSEUM_ROOT="$MUSEUM_ROOT" KIT="$KIT" LUANTI="$LUANTI" WORLD="$TEMPLATE" \
+  sudo -u "$OWNER" env MUSEUM_ROOT="$MUSEUM_ROOT" KIT="$KIT" LUANTI="$LUANTI" WORLD="$TEMPLATE" MUSEUM_SEED="${MUSEUM_SEED:-}" \
     "$KIT/tools/prepare_world.sh" | tail -15
 fi
 grep -q '^mg_name = v7' "$TEMPLATE/map_meta.txt" || die "template is not v7"

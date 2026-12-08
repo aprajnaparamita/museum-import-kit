@@ -50,8 +50,27 @@ There are two verified ways to build a world:
   the older server scripts (`prepare_world.sh`, `supervise.sh`) still get
   wrong, and ends with a ready-made agent prompt for the whole run.
 
+### Run data stays out of git
+
+Each run (one world, one seed) has its own secret data, and none of it is
+committed: the **seed** (with it, anyone can generate the natural world
+offline) and the **layout** (where every base is). The repo holds only what
+is the same for every run:
+
+- `catalog/`: what each base is (source paths, source origin, chunk bounds,
+  footprint, warp point), with no world positions, plus `base_patches.json`
+  in the captures' own coordinates.
+- `manifest/` (ignored by git, except its README): this run's manifests,
+  layouts and `SEED`. Build a manifest with
+  `tools/layout.py merge catalog/<set>.json manifest/layout_<set>.json
+  manifest/museum_manifest_<set>.json`.
+
+`prepare_world.sh` reads the seed from `MUSEUM_SEED` or `manifest/SEED`.
+Never put a seed, a manifest with `dest_*` fields, or world coordinates of
+a base in a commit, a doc or a commit message.
+
 The world settings that matter (details in `GUIDE-vps.md`): `mg_name = v7`,
-`mcl_singlenode_mapgen = false`, the seed pinned through `fixed_map_seed`,
+`mcl_singlenode_mapgen = false`, the run's secret seed pinned through `fixed_map_seed`,
 `water_level = 1`, `chunksize = 5`, and exactly four worldmods during the
 build: `spawnimport`, `museumloot`, `museumwarp`, `museumportals`.
 

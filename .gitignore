@@ -11,3 +11,11 @@ __pycache__/
 import_tools/placement_fit/footprints/
 import_tools/placement_fit/footprints/*.json
 
+
+# Per-run data: each world (seed) has its own layout, and the layout says
+# where every base is. Never commit any of it. See manifest/README.md.
+/manifest/*
+!/manifest/README.md
+/tools/import.conf
+/import_tools/placement_fit/placement_registry.json
+*.log

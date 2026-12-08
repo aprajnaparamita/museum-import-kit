@@ -2106,8 +2106,10 @@ function Job:finish()
 	-- Per-base post patches (owner-maintained, 2026-09-25: fountain
 	-- water sources that overflow in Mineclonia's fluid physics get
 	-- replaced with river water / trimmed -- "we should make that a
-	-- normal patch for this base"). Boxes are dest-space AABBs applied
-	-- after the gap-fill so they survive re-imports of the same base.
+	-- normal patch for this base"). Applied after the gap-fill so they
+	-- survive re-imports of the same base. Positions are in the capture's
+	-- source space (see `_space` below), so they follow the base to any
+	-- layout.
 	do
 		local pp = core.settings:get("museum_base_patches_path")
 		if not pp and core.get_worldpath then
@@ -2119,6 +2121,19 @@ function Job:finish()
 			pf:close()
 			local pok, pdata = pcall(core.parse_json, praw)
 			if pok and type(pdata) == "table" then
+				-- `"_space": "source"` (catalog/base_patches.json): positions
+				-- are the capture's own coordinates, mapped here the same way
+				-- every placed block is, so one patch file serves every
+				-- layout and seed. Without it, positions are world positions
+				-- (old per-world copies).
+				local src = pdata._space == "source"
+				local function at(x, y, z)
+					if src then
+						return self.anchor_x + (x - self.origin_x), y + self.dest_y_offset,
+							self.anchor_z + (z - self.origin_z)
+					end
+					return x, y, z
+				end
 				local patches = pdata[self.name]
 				if type(patches) == "table" then
 					for _, pt in ipairs(patches) do
@@ -2128,7 +2143,7 @@ function Job:finish()
 							for _, spec in ipairs(pt.nodes) do
 								local q = spec.pos
 								if type(q) == "table" and #q == 3 and spec.set then
-									core.set_node(vector.new(q[1], q[2], q[3]),
+									core.set_node(vector.new(at(q[1], q[2], q[3])),
 										{ name = spec.set })
 									nn = nn + 1
 								end
@@ -2139,6 +2154,9 @@ function Job:finish()
 						end
 						local b = pt.box
 						if type(b) == "table" and #b == 6 then
+							local x1, y1, z1 = at(b[1], b[2], b[3])
+							local x2, y2, z2 = at(b[4], b[5], b[6])
+							b = { x1, y1, z1, x2, y2, z2 }
 							local nrep, nrem = 0, 0
 							for x = math.min(b[1], b[4]), math.max(b[1], b[4]) do
 								for z = math.min(b[3], b[6]), math.max(b[3], b[6]) do

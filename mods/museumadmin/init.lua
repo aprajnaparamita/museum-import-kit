@@ -381,6 +381,15 @@ core.register_on_player_receive_fields(function(player, formname, fields)
 	return true
 end)
 
+-- Mineclonia's /seed tells anyone the world seed. With the seed, a player
+-- can generate the natural world offline (ores, strongholds, terrain), and
+-- with a seed-dependent layout, the base positions too. Admins only.
+core.register_on_mods_loaded(function()
+	if core.registered_chatcommands["seed"] then
+		core.override_chatcommand("seed", { privs = ADMIN_PRIV })
+	end
+end)
+
 -- For tests.
 museumadmin._panel_formspec = panel_formspec
 museumadmin._strip_spectators = strip_spectators

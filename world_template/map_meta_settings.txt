@@ -9,8 +9,9 @@
 #   Keeps Mineclonia's own Lua levelgen OFF under v7 (mcl_init/init.lua
 #   only enables it for mg_name == singlenode).
 #
-# seed / water_level / chunksize / mgv7_spflags match the verified museum
-#   worlds (fixed_map_seed in import.conf carries the same seed).
+# seed is per run and secret (prepare_world.sh takes it from MUSEUM_SEED or
+#   manifest/SEED and writes the same value to fixed_map_seed in import.conf).
+#   water_level / chunksize / mgv7_spflags match the verified museum worlds.
 #
 # mapgen_limit = 31007
 #   Leave at the default. Setting it to 0 stops mapgen overwriting imports
@@ -18,7 +19,7 @@
 #   (src/server/clientiface.cpp only sends blocks where isGenerated()).
 mg_name = v7
 mcl_singlenode_mapgen = false
-seed = <secret seed>
+seed = <this run's secret seed: never commit it>
 water_level = 1
 chunksize = 5
 mgv7_spflags = mountains, ridges, nofloatlands, caverns

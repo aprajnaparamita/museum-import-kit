@@ -20,6 +20,12 @@ TARGET="${TARGET:-208}"
 # collide with any other Luanti server on the box (e.g. FriedcakeSMP on
 # 30000).
 PORT="${PORT:-30001}"
+# This run's world seed. Secret: with the seed, players can generate the
+# natural world offline, and with a seed-dependent layout, find the bases.
+# Give it as MUSEUM_SEED or in $KIT/manifest/SEED (ignored by git, like the
+# rest of manifest/). Never commit it.
+SEED="${MUSEUM_SEED:-$(cat "$KIT/manifest/SEED" 2>/dev/null || true)}"
+[[ "$SEED" =~ ^[0-9]+$ ]] || { echo "ERROR: set MUSEUM_SEED or write $KIT/manifest/SEED (this run's secret seed)"; exit 1; }
 
 [ -d "$LUANTI/games/mineclonia" ] || { echo "ERROR: Mineclonia not at $LUANTI/games/mineclonia"; exit 1; }
 [ -d "$WDL" ] || { echo "ERROR: WDL archive not at $WDL"; exit 1; }
@@ -39,7 +45,7 @@ cp "$KIT/world_template/world.mt" "$WORLD/world.mt"
 
 echo "=== import.conf ==="
 cat > "$KIT/tools/import.conf" <<CONF
-fixed_map_seed = <secret seed>
+fixed_map_seed = $SEED
 port = $PORT
 # 7.8 GB RAM / no swap: unload unused mapblocks aggressively so the
 # per-base pregen+placement cache doesn't get OOM-killed (rc=137 seen
@@ -66,7 +72,7 @@ timeout 120 "$LUANTI/bin/luantiserver" --config "$KIT/tools/import.conf" \
 [ -f "$WORLD/map_meta.txt" ] || { echo "ERROR: map_meta.txt was not created"; exit 1; }
 
 echo "=== mapgen settings (must go BEFORE [end_of_params]) ==="
-python3 - "$WORLD/map_meta.txt" <<'PY'
+python3 - "$WORLD/map_meta.txt" "$SEED" <<'PY'
 import sys
 p = sys.argv[1]
 want = {
@@ -75,7 +81,7 @@ want = {
     # every base would float in void with nothing to merge into.
     'mg_name': 'v7',
     'mcl_singlenode_mapgen': 'false',
-    'seed': '<secret seed>',
+    'seed': sys.argv[2],
     'water_level': '1',
     'chunksize': '5',
     'mgv7_spflags': 'mountains, ridges, nofloatlands, caverns',
@@ -87,9 +93,9 @@ i = lines.index('[end_of_params]') if '[end_of_params]' in lines else len(lines)
 for k, v in reversed(list(want.items())):
     lines.insert(i, f'{k} = {v}')
 open(p, 'w').write('\n'.join(lines))
-print("  set: " + ", ".join(f"{k}={v}" for k, v in want.items()))
+print("  set: " + ", ".join(f"{k}={v}" for k, v in want.items() if k != 'seed') + ", seed (secret)")
 PY
-grep -nE "^mg_name|^mcl_singlenode_mapgen|^seed|^water_level|^chunksize|^mgv7_spflags|^mapgen_limit" "$WORLD/map_meta.txt"
+grep -nE "^mg_name|^mcl_singlenode_mapgen|^water_level|^chunksize|^mgv7_spflags|^mapgen_limit" "$WORLD/map_meta.txt"
 
 # Now that map_meta.txt exists, copy the manifest in and rewrite its paths.
 echo "=== manifest ($MANIFEST, $TARGET bases) paths -> $WDL / $MUSEUM_ROOT/museum-import-kit ==="

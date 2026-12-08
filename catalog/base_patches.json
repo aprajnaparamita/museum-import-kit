@@ -1,0 +1,353 @@
+{
+  "_space": "source",
+  "Farm Town Offtopia Base After Grief of Rainbow Islands": [
+    {
+      "note": "owner 2026-09-25: fountain overpowered - river water tames the flow",
+      "nodes": [
+        {
+          "pos": [
+            40628,
+            79,
+            -6542
+          ],
+          "set": "mclx_core:river_water_flowing"
+        },
+        {
+          "pos": [
+            40629,
+            79,
+            -6543
+          ],
+          "set": "mclx_core:river_water_flowing"
+        },
+        {
+          "pos": [
+            40629,
+            79,
+            -6542
+          ],
+          "set": "mclx_core:river_water_flowing"
+        },
+        {
+          "pos": [
+            40629,
+            79,
+            -6541
+          ],
+          "set": "mclx_core:river_water_flowing"
+        },
+        {
+          "pos": [
+            40630,
+            78,
+            -6542
+          ],
+          "set": "mclx_core:river_water_flowing"
+        },
+        {
+          "pos": [
+            40630,
+            79,
+            -6544
+          ],
+          "set": "mclx_core:river_water_flowing"
+        },
+        {
+          "pos": [
+            40630,
+            79,
+            -6543
+          ],
+          "set": "mclx_core:river_water_flowing"
+        },
+        {
+          "pos": [
+            40630,
+            79,
+            -6542
+          ],
+          "set": "mclx_core:river_water_source"
+        },
+        {
+          "pos": [
+            40630,
+            79,
+            -6541
+          ],
+          "set": "mclx_core:river_water_flowing"
+        },
+        {
+          "pos": [
+            40630,
+            79,
+            -6540
+          ],
+          "set": "mclx_core:river_water_flowing"
+        },
+        {
+          "pos": [
+            40631,
+            79,
+            -6543
+          ],
+          "set": "mclx_core:river_water_flowing"
+        },
+        {
+          "pos": [
+            40631,
+            79,
+            -6542
+          ],
+          "set": "mclx_core:river_water_flowing"
+        },
+        {
+          "pos": [
+            40631,
+            79,
+            -6541
+          ],
+          "set": "mclx_core:river_water_flowing"
+        },
+        {
+          "pos": [
+            40632,
+            79,
+            -6542
+          ],
+          "set": "mclx_core:river_water_flowing"
+        }
+      ]
+    }
+  ],
+  "Expedition Orion First Portal 2017-12": [
+    {
+      "note": "owner 2026-09-25: fountain overflow - river sources + demoted overflow sources",
+      "nodes": [
+        {
+          "pos": [
+            153880,
+            33,
+            15523
+          ],
+          "set": "mcl_core:water_flowing"
+        },
+        {
+          "pos": [
+            153880,
+            33,
+            15524
+          ],
+          "set": "mcl_core:water_flowing"
+        },
+        {
+          "pos": [
+            153881,
+            33,
+            15522
+          ],
+          "set": "mcl_core:water_flowing"
+        },
+        {
+          "pos": [
+            153881,
+            33,
+            15523
+          ],
+          "set": "mcl_core:water_flowing"
+        },
+        {
+          "pos": [
+            153881,
+            33,
+            15524
+          ],
+          "set": "mcl_core:water_flowing"
+        },
+        {
+          "pos": [
+            153882,
+            33,
+            15522
+          ],
+          "set": "mclx_core:river_water_flowing"
+        },
+        {
+          "pos": [
+            153882,
+            33,
+            15523
+          ],
+          "set": "mcl_core:water_flowing"
+        },
+        {
+          "pos": [
+            153882,
+            34,
+            15520
+          ],
+          "set": "mclx_core:river_water_source"
+        },
+        {
+          "pos": [
+            153882,
+            34,
+            15521
+          ],
+          "set": "mclx_core:river_water_flowing"
+        },
+        {
+          "pos": [
+            153882,
+            34,
+            15522
+          ],
+          "set": "mclx_core:river_water_flowing"
+        },
+        {
+          "pos": [
+            153883,
+            34,
+            15520
+          ],
+          "set": "mclx_core:river_water_source"
+        },
+        {
+          "pos": [
+            153883,
+            34,
+            15521
+          ],
+          "set": "mclx_core:river_water_flowing"
+        },
+        {
+          "pos": [
+            153883,
+            34,
+            15522
+          ],
+          "set": "mclx_core:river_water_flowing"
+        },
+        {
+          "pos": [
+            153884,
+            34,
+            15520
+          ],
+          "set": "mclx_core:river_water_source"
+        },
+        {
+          "pos": [
+            153884,
+            34,
+            15521
+          ],
+          "set": "mclx_core:river_water_flowing"
+        },
+        {
+          "pos": [
+            153884,
+            34,
+            15522
+          ],
+          "set": "mclx_core:river_water_flowing"
+        },
+        {
+          "pos": [
+            153885,
+            33,
+            15522
+          ],
+          "set": "mcl_core:water_flowing"
+        },
+        {
+          "pos": [
+            153885,
+            33,
+            15523
+          ],
+          "set": "mcl_core:water_flowing"
+        },
+        {
+          "pos": [
+            153885,
+            33,
+            15524
+          ],
+          "set": "mcl_core:water_flowing"
+        },
+        {
+          "pos": [
+            153886,
+            33,
+            15523
+          ],
+          "set": "mcl_core:water_flowing"
+        },
+        {
+          "pos": [
+            153886,
+            33,
+            15524
+          ],
+          "set": "mcl_core:water_flowing"
+        },
+        {
+          "pos": [
+            153887,
+            32,
+            15524
+          ],
+          "set": "mcl_core:water_flowing"
+        },
+        {
+          "pos": [
+            153887,
+            32,
+            15525
+          ],
+          "set": "mcl_core:water_flowing"
+        },
+        {
+          "pos": [
+            153887,
+            32,
+            15526
+          ],
+          "set": "mcl_core:water_flowing"
+        },
+        {
+          "pos": [
+            153887,
+            32,
+            15527
+          ],
+          "set": "mcl_core:water_flowing"
+        },
+        {
+          "pos": [
+            153888,
+            32,
+            15524
+          ],
+          "set": "mcl_core:water_flowing"
+        },
+        {
+          "pos": [
+            153888,
+            32,
+            15525
+          ],
+          "set": "mcl_core:water_flowing"
+        },
+        {
+          "pos": [
+            153888,
+            32,
+            15526
+          ],
+          "set": "mcl_core:water_flowing"
+        }
+      ]
+    }
+  ]
+}

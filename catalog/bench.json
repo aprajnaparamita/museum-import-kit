@@ -1,0 +1,55 @@
+[
+  {
+    "display_name": "Ravenholm 2018",
+    "source_region_dir": "/Users/dara/dev/2b2tmuseum-WDL/WDL/2011/Ravenholm_2018-1774216918143/dimensions/minecraft/worlds/2b2t/2b2t_1/region",
+    "source_base_folder": "/Users/dara/dev/2b2tmuseum-WDL/WDL/2011/Ravenholm_2018-1774216918143",
+    "dimension_type": "overworld",
+    "origin_x": 36224,
+    "origin_z": -7296,
+    "chunk_bounds": {
+      "x_min": 2264,
+      "x_max": 2322,
+      "z_min": -456,
+      "z_max": -391
+    },
+    "sampled_block_count": 121313,
+    "footprint_path": "/Volumes/Dara/dev/museum-import-kit/import_tools/placement_fit/footprints/Ravenholm_2018_1774216918143.json",
+    "warp_source": {
+      "x": 36633,
+      "y": 63,
+      "z": -6667
+    }
+  },
+  {
+    "display_name": "Ponponheads first base 2011-08-09",
+    "source_region_dir": "/Users/dara/dev/2b2tmuseum-WDL/WDL/2011/Ponponheads_first_base_2011-08-09-1774219389591/dimensions/minecraft/worlds/2b2t/2b2t_1/region",
+    "source_base_folder": "/Users/dara/dev/2b2tmuseum-WDL/WDL/2011/Ponponheads_first_base_2011-08-09-1774219389591",
+    "dimension_type": "overworld",
+    "origin_x": 3888,
+    "origin_z": -10816,
+    "chunk_bounds": {
+      "x_min": 243,
+      "x_max": 267,
+      "z_min": -676,
+      "z_max": -653
+    },
+    "sampled_block_count": 133466,
+    "footprint_path": "/Volumes/Dara/dev/museum-import-kit/import_tools/placement_fit/footprints/Ponponheads_first_base_2011_08_09_1774219389591.json"
+  },
+  {
+    "display_name": "Taylobase 4 (Nether)",
+    "source_region_dir": "/Users/dara/dev/2b2tmuseum-WDL/WDL/2019/Taylobase 4 (had The Archive) 2019-04-20 (Courier6 download)/DIM-1/region",
+    "source_base_folder": "/Users/dara/dev/2b2tmuseum-WDL/WDL/2019/Taylobase 4 (had The Archive) 2019-04-20 (Courier6 download)",
+    "dimension_type": "nether",
+    "origin_x": 58432,
+    "origin_z": -52592,
+    "chunk_bounds": {
+      "x_min": 3652,
+      "x_max": 3663,
+      "z_min": -3287,
+      "z_max": -3275
+    },
+    "sampled_block_count": 0,
+    "footprint_path": "/Volumes/Dara/dev/museum-import-kit/import_tools/placement_fit/footprints/Taylobase4_Nether.json"
+  }
+]

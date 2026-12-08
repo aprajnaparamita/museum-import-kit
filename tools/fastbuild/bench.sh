@@ -44,7 +44,7 @@ for mod in spawnimport museumloot museumwarp museumportals; do
     cp -R "$KIT/mods/$mod" "$STAGING/worldmods/"
 done
 cp "$MANIFEST" "$STAGING/museum_manifest.json"
-cp "$KIT/manifest/base_patches.json" "$STAGING/base_patches.json"
+cp "$KIT/catalog/base_patches.json" "$STAGING/base_patches.json"
 sed -e "s/^museum_target_bases *=.*/museum_target_bases = $N_BASES/" \
     -e "s|^museum_manifest_path *=.*|museum_manifest_path = $STAGING/museum_manifest.json|" \
     "$CONF" > "$RUN_CONF"
